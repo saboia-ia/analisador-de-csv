@@ -9,7 +9,7 @@ Aplicação web **100% client-side** em HTML5, CSS3 e JavaScript puro para inspe
 
 ## Principais Funcionalidades
 
-- **Upload flexível e colagem (`Ctrl+V`):** envie por clique, arrastar e soltar (limite de **10 MB**), ou cole dados copiados diretamente do Excel / Google Sheets com `Ctrl+V` (tratando a primeira linha como cabeçalho, sem interferir em campos de texto).
+- **Upload flexível e colagem (`Ctrl+V`):** envie por clique, arrastar e soltar (limite de **25 MB**), ou cole dados copiados diretamente do Excel / Google Sheets com `Ctrl+V` (tratando a primeira linha como cabeçalho, sem interferir em campos de texto).
 - **Botão "Usar exemplo":** carrega `pedidos.csv` em um clique para demonstração imediata com valores brasileiros, vazios, outliers e duplicadas.
 - **Detecção automática com ajuste manual:**
   - Separadores: vírgula (`,`), ponto e vírgula (`;`), tabulação (`Tab`) e pipe (`|`).
@@ -90,7 +90,7 @@ O projeto está estruturado na raiz para publicação estática imediata:
 - **Processamento 100% local:** nenhum dado do CSV é enviado para servidores externos ou APIs.
 - **Proteção contra XSS:** todos os dados lidos do CSV são renderizados como texto puro (`textContent`), sem injeção em HTML.
 - **Sem segredos no código:** o projeto não utiliza chaves de API, tokens ou variáveis sensíveis.
-- **Limite de arquivo:** até **10 MB** por arquivo para garantir fluidez no navegador.
+- **Limite de arquivo:** até **25 MB** por arquivo para garantir fluidez no navegador.
 
 ---
 

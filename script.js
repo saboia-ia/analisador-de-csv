@@ -4,7 +4,8 @@
    Constantes e Estado Global
    ========================================================================== */
 
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+const LARGE_FILE_WARNING_BYTES = 10 * 1024 * 1024;
+const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB
 const EXAMPLE_FILE_PATH = './pedidos.csv';
 const EXAMPLE_FILE_NAME = 'pedidos.csv';
 const MAX_CHART_CATEGORIES = 12;
@@ -272,15 +273,22 @@ async function handleSelectedFile(file) {
 
   if (file.size > MAX_FILE_SIZE_BYTES) {
     showError(
-      'Arquivo acima do limite de 10 MB',
-      `O arquivo "${file.name}" tem ${formatBytes(file.size)}. Envie um arquivo de até 10 MB para processamento no navegador.`
+      'Arquivo acima do limite de 25 MB',
+      `O arquivo "${file.name}" tem ${formatBytes(file.size)}. Envie um arquivo de até 25 MB para processamento no navegador.`
     );
     return;
   }
 
-  setLoading(true, `Lendo "${file.name}"…`);
+  const isLargeFile = file.size > LARGE_FILE_WARNING_BYTES;
+  setLoading(
+    true,
+    isLargeFile
+      ? `Lendo "${file.name}" (${formatBytes(file.size)}). Arquivos grandes podem levar alguns segundos…`
+      : `Lendo "${file.name}"…`
+  );
 
   try {
+    if (isLargeFile) await new Promise((resolve) => setTimeout(resolve, 50));
     const buffer = await file.arrayBuffer();
     if (looksLikeBinary(buffer)) {
       setLoading(false);
@@ -362,8 +370,8 @@ function handleGlobalPaste(event) {
   const encoded = new TextEncoder().encode(pastedText);
   if (encoded.byteLength > MAX_FILE_SIZE_BYTES) {
     showError(
-      'Dados colados acima do limite de 10 MB',
-      `O conteúdo colado tem ${formatBytes(encoded.byteLength)}. Cole no máximo 10 MB por vez.`
+      'Dados colados acima do limite de 25 MB',
+      `O conteúdo colado tem ${formatBytes(encoded.byteLength)}. Cole no máximo 25 MB por vez.`
     );
     return;
   }
