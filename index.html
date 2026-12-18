@@ -53,9 +53,9 @@
           <button type="button" class="btn btn--secondary" id="btn-trocar-topo">
             Trocar arquivo
           </button>
-          <button type="button" class="btn btn--primary" id="btn-exportar-topo">
-            Exportar sem duplicadas
-          </button>
+          <a href="#bloco-limpeza" class="btn btn--primary" id="btn-ir-limpeza">
+            Planilha pronta
+          </a>
         </div>
 
         <button
@@ -135,20 +135,6 @@
             </p>
             <span class="btn btn--primary dropzone__cta" aria-hidden="true">Escolher arquivo CSV</span>
           </div>
-
-          <div class="upload-divider" role="presentation">
-            <span>ou teste imediatamente</span>
-          </div>
-
-          <div class="example-bar">
-            <div class="example-bar__info">
-              <strong>Quer ver funcionando agora?</strong>
-              <span>Carregue <code>pedidos.csv</code> com valores em formato brasileiro, vazios, outliers e duplicadas.</span>
-            </div>
-            <button type="button" class="btn btn--secondary" id="btn-usar-exemplo">
-              Usar exemplo
-            </button>
-          </div>
         </div>
       </section>
 
@@ -190,9 +176,6 @@
             </div>
 
             <div class="file-bar__buttons">
-              <button type="button" class="btn btn--ghost" id="btn-exemplo-painel">
-                Usar exemplo
-              </button>
             </div>
           </div>
         </section>
@@ -248,24 +231,109 @@
           </article>
         </section>
 
-        <!-- 2. Alertas de Qualidade -->
+        <!-- 2. Qualidade, Prontidão e Planilha Pronta -->
         <section id="secao-qualidade" class="panel-section" aria-labelledby="titulo-qualidade">
           <div class="section-header section-header--split">
             <div>
-              <h2 id="titulo-qualidade" class="section-title">Alertas de qualidade</h2>
-              <p class="section-desc">Vazios, duplicadas, valores atípicos (IQR), formatos misturados e desalinhamento de colunas.</p>
+              <h2 id="titulo-qualidade" class="section-title">Qualidade e prontidão</h2>
+              <p class="section-desc">Diagnóstico automático dos dados, alertas acionáveis e geração de cópia limpa sem alterar o arquivo original.</p>
             </div>
             <div id="status-qualidade-geral" class="quality-pill"></div>
           </div>
 
+          <div id="diagnostico-prontidao" class="readiness-box" aria-live="polite">
+            <div class="readiness-box__head">
+              <span id="diagnostico-badge" class="readiness-badge">Analisando…</span>
+              <h3 id="diagnostico-titulo" class="readiness-box__title">Verificando prontidão da planilha</h3>
+            </div>
+            <p id="diagnostico-desc" class="readiness-box__desc"></p>
+          </div>
+
           <div id="lista-alertas" class="alerts-grid" aria-live="polite"></div>
+
+          <div id="bloco-limpeza" class="clean-card">
+            <div class="clean-card__head">
+              <h3 class="clean-card__title">Preparar e baixar planilha pronta</h3>
+              <p class="clean-card__sub">Gera uma cópia ajustada com as opções abaixo; o arquivo original nunca é alterado.</p>
+            </div>
+
+            <fieldset class="clean-fieldset">
+              <legend class="clean-legend">Ajustes aplicados na cópia</legend>
+
+              <div class="clean-options">
+                <label class="check-row" for="opt-duplicadas">
+                  <input type="checkbox" id="opt-duplicadas" checked>
+                  <span class="check-row__text">
+                    <strong>Remover linhas duplicadas</strong>
+                    <span id="hint-duplicadas" class="check-row__hint">Mantém a primeira ocorrência de cada linha repetida.</span>
+                  </span>
+                </label>
+
+                <label class="check-row" for="opt-espacos">
+                  <input type="checkbox" id="opt-espacos" checked>
+                  <span class="check-row__text">
+                    <strong>Remover espaços extras</strong>
+                    <span class="check-row__hint">Troca espaços repetidos por um só e tira espaços nas pontas.</span>
+                  </span>
+                </label>
+
+                <label class="check-row" for="opt-maiusculas">
+                  <input type="checkbox" id="opt-maiusculas" checked>
+                  <span class="check-row__text">
+                    <strong>Unificar maiúsculas e minúsculas</strong>
+                    <span class="check-row__hint">Nos textos, junta variações como "SP", "sp" e "Sp" na forma mais usada.</span>
+                  </span>
+                </label>
+
+                <label class="check-row" for="opt-datas">
+                  <input type="checkbox" id="opt-datas" checked>
+                  <span class="check-row__text">
+                    <strong>Padronizar datas</strong>
+                    <span class="check-row__hint">Colunas de data passam para AAAA-MM-DD (com hora, se houver).</span>
+                  </span>
+                </label>
+
+                <label class="check-row" for="opt-numeros">
+                  <input type="checkbox" id="opt-numeros" checked>
+                  <span class="check-row__text">
+                    <strong>Padronizar números</strong>
+                    <span class="check-row__hint">Colunas numéricas passam para ponto decimal e sem separador de milhar (1234.56).</span>
+                  </span>
+                </label>
+              </div>
+
+              <div class="control-group clean-empty-group">
+                <label for="opt-vazios" class="control-label">Células vazias</label>
+                <select id="opt-vazios" class="control-select">
+                  <option value="keep" selected>Manter vazias (recomendado)</option>
+                  <option value="remove">Remover linhas que tenham células vazias</option>
+                  <option value="fill">Preencher: números pela mediana e textos com "Não informado"</option>
+                </select>
+                <span id="hint-vazios" class="check-row__hint"></span>
+              </div>
+            </fieldset>
+
+            <p class="clean-note">Valores atípicos, valores fora do padrão e datas fora de ordem não são corrigidos: só sinalizados nos alertas acima.</p>
+
+            <div class="clean-actions">
+              <button type="button" class="btn btn--primary" id="btn-baixar-limpa">Baixar planilha pronta (CSV)</button>
+            </div>
+
+            <div id="resumo-limpeza" class="clean-summary" aria-live="polite" hidden>
+              <div class="clean-summary__head">
+                <h4 class="clean-summary__title">O que foi alterado na última planilha gerada</h4>
+                <button type="button" class="btn btn--secondary btn--sm" id="btn-baixar-relatorio">Baixar relatório (.txt)</button>
+              </div>
+              <ul id="lista-resumo-limpeza" class="clean-summary__list"></ul>
+            </div>
+          </div>
         </section>
 
         <!-- 3. Estatísticas e Tipos por Coluna -->
         <section id="secao-colunas" class="panel-section" aria-labelledby="titulo-colunas">
           <div class="section-header">
             <h2 id="titulo-colunas" class="section-title">Colunas, tipos e estatísticas</h2>
-            <p class="section-desc">O tipo de cada coluna é detectado automaticamente (BR e internacional) e pode ser alterado manualmente a qualquer momento.</p>
+            <p class="section-desc">O tipo de cada coluna é detectado automaticamente (BR e internacional) e pode ser alterado manualmente. Contagens e métricas incluem linhas duplicadas.</p>
           </div>
 
           <div id="grid-colunas" class="columns-grid"></div>

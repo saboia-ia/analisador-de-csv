@@ -12,10 +12,13 @@
 .cursor/
 analisador-csv-plano.md
 
-# Pastas temporárias e de testes locais
+# Pastas temporárias, bases de teste e dados locais
+dados-teste/
 _test_tmp/
 tmp/
 temp/
+*.csv
+*.xlsx
 coverage/
 playwright-report/
 test-results/

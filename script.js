@@ -6,11 +6,13 @@
 
 const LARGE_FILE_WARNING_BYTES = 10 * 1024 * 1024;
 const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB
-const EXAMPLE_FILE_PATH = './pedidos.csv';
-const EXAMPLE_FILE_NAME = 'pedidos.csv';
 const MAX_CHART_CATEGORIES = 12;
 const MAX_SCATTER_POINTS = 2000;
 const SEARCH_DEBOUNCE_MS = 150;
+const MAX_DATE_ORDER_COLUMNS = 10;
+const DATE_ORDER_MIN_RATIO = 0.97;
+const DATE_ORDER_MIN_PAIRS = 10;
+const EMPTY_TEXT_FILL = 'Não informado';
 
 const SUPPORTED_DELIMITERS = [',', ';', '\t', '|'];
 
@@ -88,6 +90,16 @@ const state = {
   manualTypes: {},
   alerts: [],
   insights: [],
+  dateOrderIssues: [],
+  cleaning: {
+    removeDuplicates: true,
+    collapseSpaces: true,
+    unifyCase: true,
+    standardizeDates: true,
+    standardizeNumbers: true,
+    emptyMode: 'keep'
+  },
+  lastCleaning: null,
   suggestions: [],
   activeSuggestionIndex: 0,
   chartInstance: null,
@@ -116,14 +128,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function cacheDomElements() {
   const ids = [
-    'topbar-actions', 'btn-trocar-topo', 'btn-exportar-topo', 'btn-tema', 'label-tema',
+    'topbar-actions', 'btn-trocar-topo', 'btn-tema', 'label-tema',
     'mensagem-erro', 'mensagem-erro-titulo', 'mensagem-erro-texto', 'btn-fechar-erro',
-    'secao-upload', 'dropzone', 'input-arquivo', 'btn-usar-exemplo',
+    'secao-upload', 'dropzone', 'input-arquivo',
     'secao-carregando', 'texto-carregando', 'painel-analise',
     'nome-arquivo', 'tamanho-arquivo', 'deteccao-resumo',
     'select-separador', 'select-codificacao',
-    'btn-exemplo-painel',
     'badge-alertas', 'kpi-linhas', 'kpi-linhas-sub',
+    'diagnostico-prontidao', 'diagnostico-badge', 'diagnostico-titulo', 'diagnostico-desc',
+    'opt-duplicadas', 'opt-espacos', 'opt-maiusculas', 'opt-datas', 'opt-numeros', 'opt-vazios',
+    'hint-duplicadas', 'hint-vazios', 'btn-baixar-limpa', 'btn-baixar-relatorio',
+    'resumo-limpeza', 'lista-resumo-limpeza',
     'kpi-colunas', 'kpi-colunas-sub',
     'kpi-vazios', 'kpi-vazios-sub',
     'kpi-duplicadas', 'kpi-duplicadas-sub',
@@ -189,14 +204,28 @@ function bindEvents() {
     event.target.value = '';
   });
 
-  dom['btn-usar-exemplo'].addEventListener('click', loadExampleCsv);
-  dom['btn-exemplo-painel'].addEventListener('click', loadExampleCsv);
-
   dom['btn-trocar-topo'].addEventListener('click', () => dom['input-arquivo'].click());
 
-  dom['btn-exportar-topo'].addEventListener('click', exportDeduplicatedCsv);
   dom['btn-tema'].addEventListener('click', toggleTheme);
   dom['btn-fechar-erro'].addEventListener('click', hideError);
+
+  const cleaningCheckboxes = {
+    'opt-duplicadas': 'removeDuplicates',
+    'opt-espacos': 'collapseSpaces',
+    'opt-maiusculas': 'unifyCase',
+    'opt-datas': 'standardizeDates',
+    'opt-numeros': 'standardizeNumbers'
+  };
+  Object.entries(cleaningCheckboxes).forEach(([id, optionKey]) => {
+    dom[id].addEventListener('change', (event) => {
+      state.cleaning[optionKey] = Boolean(event.target.checked);
+    });
+  });
+  dom['opt-vazios'].addEventListener('change', (event) => {
+    state.cleaning.emptyMode = event.target.value;
+  });
+  dom['btn-baixar-limpa'].addEventListener('click', startCleanedDownload);
+  dom['btn-baixar-relatorio'].addEventListener('click', downloadCleaningReport);
 
   dom['select-separador'].addEventListener('change', (event) => {
     state.delimiter = event.target.value;
@@ -258,7 +287,7 @@ function bindEvents() {
 }
 
 /* ==========================================================================
-   Leitura de Arquivo, Validação e Exemplo
+   Leitura de Arquivo e Validação
    ========================================================================== */
 
 async function handleSelectedFile(file) {
@@ -304,28 +333,6 @@ async function handleSelectedFile(file) {
   } catch (err) {
     setLoading(false);
     showError('Falha ao ler o arquivo', 'Não foi possível abrir o arquivo selecionado. Verifique permissões e tente novamente.');
-    console.error(err);
-  }
-}
-
-async function loadExampleCsv() {
-  hideError();
-  setLoading(true, 'Carregando arquivo de exemplo (pedidos.csv)…');
-
-  try {
-    const response = await fetch(EXAMPLE_FILE_PATH, { cache: 'no-store' });
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-    const buffer = await response.arrayBuffer();
-    initializeDataset(buffer, EXAMPLE_FILE_NAME, buffer.byteLength);
-    showToast('Arquivo de exemplo "pedidos.csv" carregado.');
-  } catch (err) {
-    setLoading(false);
-    showError(
-      'Não foi possível carregar pedidos.csv automaticamente',
-      'Se você abriu o index.html direto do computador (file://), o navegador bloqueia fetch local por segurança. Use um servidor local, GitHub Pages ou selecione pedidos.csv manualmente no botão de upload.'
-    );
     console.error(err);
   }
 }
@@ -1143,7 +1150,9 @@ function buildQualityAlerts() {
       title: 'Células vazias detectadas',
       tag: `${integerFmt.format(totalEmpty)} vazio(s)`,
       description: `${percentFmt.format(pct)}% das células estão em branco em ${colsWithEmpty.length} coluna(s).`,
-      details: colsWithEmpty.map((c) => `"${c.name}": ${integerFmt.format(c.empty)} vazio(s) (${percentFmt.format(c.emptyPct)}%)`)
+      details: colsWithEmpty.map((c) => `"${c.name}": ${integerFmt.format(c.empty)} vazio(s) (${percentFmt.format(c.emptyPct)}%)`),
+      actionLabel: 'Ver vazios na tabela',
+      tableFilter: 'empty'
     });
   }
 
@@ -1156,8 +1165,10 @@ function buildQualityAlerts() {
       severity: 'warn',
       title: 'Linhas duplicadas exatas',
       tag: `${integerFmt.format(duplicateLines.length)} duplicada(s)`,
-      description: 'Registros idênticos podem distorcer somas, médias e contagens. Use "Exportar sem duplicadas" para limpar.',
-      details: [`Linhas do CSV: ${preview}${more}`]
+      description: 'Registros idênticos podem distorcer somas, médias e contagens. Eles podem ser removidos abaixo ao gerar a planilha pronta.',
+      details: [`Linhas do CSV: ${preview}${more}`],
+      actionLabel: 'Ver duplicadas na tabela',
+      tableFilter: 'duplicates'
     });
   }
 
@@ -1203,7 +1214,9 @@ function buildQualityAlerts() {
       title: 'Formatos misturados ou valores inválidos',
       tag: `${mixedDetails.length} ocorrência(s)`,
       description: 'Foram encontrados padrões diferentes na mesma coluna ou valores que não correspondem ao tipo selecionado.',
-      details: mixedDetails
+      details: mixedDetails,
+      actionLabel: 'Ver colunas e tipos',
+      sectionId: 'secao-colunas'
     });
   }
 
@@ -1227,11 +1240,78 @@ function buildQualityAlerts() {
       title: 'Linhas com colunas a mais ou a menos',
       tag: `${integerFmt.format(malformedTotal)} linha(s)`,
       description: `O cabeçalho define ${state.headers.length} coluna(s), mas algumas linhas têm quantidade diferente. Confira também se o separador está correto.`,
-      details
+      details,
+      actionLabel: 'Ver linhas na tabela',
+      tableFilter: 'malformed'
+    });
+  }
+
+  state.dateOrderIssues = detectDateOrderIssues();
+  if (state.dateOrderIssues.length > 0) {
+    const totalViolations = state.dateOrderIssues.reduce((acc, issue) => acc + issue.count, 0);
+    alerts.push({
+      severity: 'warn',
+      title: 'Datas fora de ordem',
+      tag: `${integerFmt.format(totalViolations)} ocorrência(s)`,
+      description: 'Em colunas de data que quase sempre seguem uma ordem (ex.: compra antes da entrega), algumas linhas fogem do padrão. Podem ser erros de digitação ou casos reais; o app apenas sinaliza e não corrige.',
+      details: state.dateOrderIssues.map((issue) => {
+        const lines = issue.lines.join(', ');
+        return `"${issue.later}" anterior a "${issue.earlier}": ${integerFmt.format(issue.count)} linha(s) de ${integerFmt.format(issue.total)} — ex.: linhas ${lines}`;
+      })
     });
   }
 
   return alerts;
+}
+
+function detectDateOrderIssues() {
+  const dateCols = state.columns
+    .filter((c) => c.type === 'data' && c.stats.validCount > 0)
+    .slice(0, MAX_DATE_ORDER_COLUMNS);
+  if (dateCols.length < 2) return [];
+
+  const series = dateCols.map((col) => {
+    const timestamps = new Float64Array(state.rows.length);
+    state.rows.forEach((row, i) => {
+      const raw = row.cells[col.index];
+      const parsed = raw ? parseDateValue(raw, col.dateOrder) : null;
+      timestamps[i] = parsed ? parsed.timestamp : NaN;
+    });
+    return timestamps;
+  });
+
+  const issues = [];
+  for (let i = 0; i < dateCols.length; i += 1) {
+    for (let j = i + 1; j < dateCols.length; j += 1) {
+      const issue = comparePairOrder(series[i], series[j]);
+      if (issue) {
+        issues.push({ earlier: dateCols[i].name, later: dateCols[j].name, ...issue });
+      }
+    }
+  }
+  return issues;
+}
+
+function comparePairOrder(earlierSeries, laterSeries) {
+  let ok = 0;
+  let bad = 0;
+  const lines = [];
+
+  for (let r = 0; r < earlierSeries.length; r += 1) {
+    const a = earlierSeries[r];
+    const b = laterSeries[r];
+    if (Number.isNaN(a) || Number.isNaN(b)) continue;
+    if (a <= b) {
+      ok += 1;
+    } else {
+      bad += 1;
+      if (lines.length < 5) lines.push(state.rows[r].lineNumber);
+    }
+  }
+
+  const total = ok + bad;
+  if (bad === 0 || total < DATE_ORDER_MIN_PAIRS || ok / total < DATE_ORDER_MIN_RATIO) return null;
+  return { count: bad, total, lines };
 }
 
 /* ==========================================================================
@@ -1247,6 +1327,7 @@ function renderAll() {
   renderKpis();
   renderInsights();
   renderQualityAlerts();
+  renderCleaningSection();
   renderColumnsGrid();
   renderChartSection();
   renderTable();
@@ -1262,13 +1343,6 @@ function renderFileBar() {
   const encNote = state.encoding === state.detectedEncoding ? 'automática' : 'manual';
   dom['deteccao-resumo'].textContent =
     `Separador: ${DELIMITER_LABELS[state.delimiter]} (${sepNote}) • Codificação: ${ENCODING_LABELS[state.encoding]} (${encNote})`;
-
-  const dupCount = state.rows.filter((r) => r.isDuplicate).length;
-  const exportLabel = dupCount > 0
-    ? `Exportar sem duplicadas (-${integerFmt.format(dupCount)})`
-    : 'Exportar CSV limpo';
-
-  dom['btn-exportar-topo'].textContent = exportLabel;
 }
 
 function renderKpis() {
@@ -1583,6 +1657,24 @@ function renderQualityAlerts() {
       card.appendChild(list);
     }
 
+    if (alert.actionLabel) {
+      const actionWrap = document.createElement('div');
+      actionWrap.className = 'quality-card__action';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn--ghost btn--sm';
+      btn.textContent = alert.actionLabel;
+      btn.addEventListener('click', () => {
+        if (alert.tableFilter) {
+          jumpToTableFilter(alert.tableFilter);
+        } else if (alert.sectionId) {
+          document.getElementById(alert.sectionId)?.scrollIntoView?.({ behavior: 'smooth' });
+        }
+      });
+      actionWrap.appendChild(btn);
+      card.appendChild(actionWrap);
+    }
+
     container.appendChild(card);
   }
 }
@@ -1636,6 +1728,7 @@ function renderColumnsGrid() {
       renderKpis();
       renderInsights();
       renderQualityAlerts();
+      renderCleaningSection();
       renderColumnsGrid();
       renderChartSection();
       renderTable();
@@ -1720,11 +1813,6 @@ function renderColumnsGrid() {
 
       card.appendChild(topBox);
     }
-
-    const dupNote = document.createElement('p');
-    dupNote.className = 'col-card__note';
-    dupNote.textContent = 'Contagens e métricas incluem linhas duplicadas.';
-    card.appendChild(dupNote);
 
     grid.appendChild(card);
   }
@@ -2616,11 +2704,21 @@ function exportDeduplicatedCsv() {
 
   // Inclui BOM UTF-8 para abrir corretamente com acentos no Excel
   const blob = new Blob(['\uFEFF', csvOutput], { type: 'text/csv;charset=utf-8;' });
+  const downloadName = `${getBaseFileName()}-sem-duplicadas.csv`;
+  triggerDownload(blob, downloadName);
+
+  const msg = removedCount > 0
+    ? `Exportado "${downloadName}" com ${integerFmt.format(uniqueRows.length)} linhas (${integerFmt.format(removedCount)} duplicada(s) removida(s)).`
+    : `Exportado "${downloadName}" com ${integerFmt.format(uniqueRows.length)} linhas (não havia duplicadas).`;
+  showToast(msg);
+}
+
+function getBaseFileName() {
+  return state.fileName.replace(/\.[^.]+$/, '') || 'dados';
+}
+
+function triggerDownload(blob, downloadName) {
   const url = URL.createObjectURL(blob);
-
-  const baseName = state.fileName.replace(/\.[^.]+$/, '') || 'dados';
-  const downloadName = `${baseName}-sem-duplicadas.csv`;
-
   const link = document.createElement('a');
   link.href = url;
   link.download = downloadName;
@@ -2628,11 +2726,551 @@ function exportDeduplicatedCsv() {
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
 
-  const msg = removedCount > 0
-    ? `Exportado "${downloadName}" com ${integerFmt.format(uniqueRows.length)} linhas (${integerFmt.format(removedCount)} duplicada(s) removida(s)).`
-    : `Exportado "${downloadName}" com ${integerFmt.format(uniqueRows.length)} linhas (não havia duplicadas).`;
-  showToast(msg);
+/* ==========================================================================
+   Planilha Pronta para Análise (limpeza opcional, sem alterar o original)
+   ========================================================================== */
+
+function renderCleaningSection() {
+  const dupCount = state.rows.filter((r) => r.isDuplicate).length;
+  const emptyCount = state.columns.reduce((acc, col) => acc + col.empty, 0);
+
+  dom['hint-duplicadas'].textContent = dupCount > 0
+    ? `${integerFmt.format(dupCount)} linha(s) duplicada(s) encontrada(s) neste arquivo.`
+    : 'Nenhuma duplicada exata encontrada neste arquivo.';
+  dom['hint-vazios'].textContent = emptyCount > 0
+    ? `${integerFmt.format(emptyCount)} célula(s) vazia(s) neste arquivo.`
+    : 'Nenhuma célula vazia neste arquivo.';
+
+  renderReadinessDiagnosis();
+
+  state.lastCleaning = null;
+  dom['resumo-limpeza'].hidden = true;
+  dom['lista-resumo-limpeza'].textContent = '';
+}
+
+function hasQuickAutoFixAvailable(dupCount) {
+  if (dupCount > 0) return true;
+
+  for (const col of state.columns) {
+    if (col.type === 'data' && col.stats.validCount > 0) {
+      for (const row of state.rows) {
+        const raw = row.cells[col.index];
+        if (!raw) continue;
+        const iso = toIsoDateTime(raw, col.dateOrder);
+        if (iso !== null && iso !== raw) return true;
+        break;
+      }
+    }
+    if (col.type === 'numero' && col.stats.validCount > 0) {
+      for (const row of state.rows) {
+        const raw = row.cells[col.index];
+        if (!raw) continue;
+        const parsed = parseNumberValue(raw, col.numberLocale);
+        if (parsed !== null && formatPlainNumber(parsed.value) !== raw) return true;
+        break;
+      }
+    }
+    if (col.type === 'texto') {
+      const seenByLower = new Map();
+      for (const row of state.rows) {
+        const raw = row.cells[col.index];
+        if (!raw) continue;
+        if (collapseWhitespace(raw) !== raw) return true;
+        const lower = raw.toLowerCase();
+        const prev = seenByLower.get(lower);
+        if (prev !== undefined && prev !== raw) return true;
+        seenByLower.set(lower, raw);
+      }
+    }
+  }
+
+  return false;
+}
+
+function evaluateReadiness() {
+  const whereItems = [];
+  let hasCritical = false;
+  let hasReview = false;
+
+  const totalCells = state.rows.length * state.headers.length;
+  const dupCount = state.rows.filter((r) => r.isDuplicate).length;
+  const malformedTotal = state.extraColumnLines.length + state.missingColumnLines.length;
+
+  if (malformedTotal > 0) {
+    hasCritical = true;
+    const sample = [...state.extraColumnLines, ...state.missingColumnLines].slice(0, 5).join(', ');
+    whereItems.push({
+      text: `Estrutura do CSV: ${integerFmt.format(malformedTotal)} linha(s) com colunas a mais ou a menos (ex.: linhas ${sample}). Confira o separador antes de usar.`,
+      actionLabel: 'Ver linhas na tabela',
+      tableFilter: 'malformed'
+    });
+  }
+
+  const colsWithInvalid = state.columns.filter((c) => c.invalidCount > 0);
+  if (colsWithInvalid.length > 0) {
+    const highInvalid = colsWithInvalid.some((c) => c.filled > 0 && c.invalidCount / c.filled >= 0.05);
+    if (highInvalid) hasCritical = true;
+    else hasReview = true;
+
+    const listText = colsWithInvalid
+      .slice(0, 3)
+      .map((c) => `"${c.name}" (${integerFmt.format(c.invalidCount)})`)
+      .join(', ');
+    whereItems.push({
+      text: `Valores fora do tipo esperado em ${listText}. Verifique se o tipo da coluna está certo ou se há erro de digitação.`,
+      actionLabel: 'Ver colunas',
+      sectionId: 'secao-colunas'
+    });
+  }
+
+  if (state.dateOrderIssues.length > 0) {
+    hasReview = true;
+    const topIssue = state.dateOrderIssues[0];
+    const extraCount = state.dateOrderIssues.length - 1;
+    const extraSuffix = extraCount > 0 ? ` (+${extraCount} outro(s) par(es) de datas)` : '';
+    whereItems.push({
+      text: `Datas fora de ordem: "${topIssue.later}" anterior a "${topIssue.earlier}" em ${integerFmt.format(topIssue.count)} linha(s) (ex.: linhas ${topIssue.lines.join(', ')})${extraSuffix}.`,
+      actionLabel: 'Ver alertas',
+      sectionId: 'secao-qualidade'
+    });
+  }
+
+  const colsWithEmpty = state.columns
+    .filter((c) => c.empty > 0)
+    .sort((a, b) => b.empty - a.empty);
+  const totalEmpty = colsWithEmpty.reduce((acc, c) => acc + c.empty, 0);
+  if (totalEmpty > 0) {
+    const emptyPct = totalCells > 0 ? (totalEmpty / totalCells) * 100 : 0;
+    if (emptyPct >= 10) hasCritical = true;
+    else hasReview = true;
+
+    const colSummary = colsWithEmpty
+      .slice(0, 3)
+      .map((c) => `"${c.name}" (${integerFmt.format(c.empty)})`)
+      .join(', ');
+    whereItems.push({
+      text: `Células vazias (${percentFmt.format(emptyPct)}% do total) em ${colSummary}. Analise o motivo dos vazios antes de decidir manter, remover ou preencher.`,
+      actionLabel: 'Ver vazios na tabela',
+      tableFilter: 'empty'
+    });
+  }
+
+  const colsWithOutliers = state.columns.filter(
+    (c) => c.type === 'numero' && c.stats.outliers && c.stats.outliers.length > 0
+  );
+  if (colsWithOutliers.length > 0) {
+    hasReview = true;
+    const outSummary = colsWithOutliers
+      .slice(0, 3)
+      .map((c) => `"${c.name}" (${integerFmt.format(c.stats.outliers.length)})`)
+      .join(', ');
+    whereItems.push({
+      text: `Valores atípicos (IQR) em ${outSummary}. Confira se são extremos reais, mistura de grupos (ex.: produtos) ou erros de digitação.`,
+      actionLabel: 'Ver alertas',
+      sectionId: 'secao-qualidade'
+    });
+  }
+
+  if (dupCount > 0) {
+    whereItems.push({
+      text: `${integerFmt.format(dupCount)} linha(s) duplicada(s) exata(s) — podem ser removidas automaticamente ao baixar a planilha pronta.`,
+      actionLabel: 'Ver duplicadas',
+      tableFilter: 'duplicates'
+    });
+  }
+
+  if (hasCritical) {
+    return {
+      status: 'critical',
+      badge: 'Requer análise antes',
+      title: 'Faça uma análise antes de preparar e usar esta planilha',
+      description: 'Há problemas críticos de estrutura, vazios elevados ou valores inválidos que podem distorcer os resultados se não forem revisados primeiro.',
+      whereItems
+    };
+  }
+
+  if (hasReview) {
+    return {
+      status: 'review',
+      badge: 'Revisar pontos específicos',
+      title: 'Pode padronizar a cópia, mas analise os pontos abaixo antes de concluir',
+      description: 'A estrutura está íntegra e o app pode aplicar os ajustes seguros, porém existem pontos que dependem da sua decisão de negócio.',
+      whereItems
+    };
+  }
+
+  if (hasQuickAutoFixAvailable(dupCount)) {
+    return {
+      status: 'auto',
+      badge: 'Pode preparar agora',
+      title: 'Planilha pode ser preparada automaticamente em 1 clique',
+      description: 'Não há bloqueios manuais. Basta clicar em "Baixar planilha pronta (CSV)" para aplicar a padronização segura.',
+      whereItems
+    };
+  }
+
+  return {
+    status: 'ready',
+    badge: 'Pronta para análise',
+    title: 'Planilha pronta para análise',
+    description: 'Nenhum problema de qualidade ou ajuste pendente foi encontrado. Você já pode analisar os dados e gráficos diretamente.',
+    whereItems: []
+  };
+}
+
+function renderReadinessDiagnosis() {
+  const box = dom['diagnostico-prontidao'];
+  if (!box) return;
+
+  const diagnosis = evaluateReadiness();
+  box.className = `readiness-box readiness-box--${diagnosis.status}`;
+  dom['diagnostico-badge'].textContent = diagnosis.badge;
+  dom['diagnostico-titulo'].textContent = diagnosis.title;
+  dom['diagnostico-desc'].textContent = diagnosis.description;
+}
+
+function jumpToTableFilter(filterType) {
+  state.table.filter = filterType;
+  state.table.search = '';
+  state.table.page = 1;
+  dom['select-filtro-linhas'].value = filterType;
+  dom['input-busca'].value = '';
+  dom['btn-limpar-busca'].hidden = true;
+  renderTable();
+  document.getElementById('secao-tabela')?.scrollIntoView?.({ behavior: 'smooth' });
+}
+
+function collapseWhitespace(value) {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+function formatPlainNumber(value) {
+  return String(Number(value.toFixed(6)));
+}
+
+function toIsoDateTime(raw, preferredOrder) {
+  const parsed = parseDateValue(raw, preferredOrder);
+  if (!parsed) return null;
+
+  const d = parsed.date;
+  const pad = (n) => String(n).padStart(2, '0');
+  let iso = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+
+  const time = raw.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (time && Number(time[1]) < 24 && Number(time[2]) < 60) {
+    iso += ` ${pad(Number(time[1]))}:${time[2]}`;
+    if (time[3] !== undefined && Number(time[3]) < 60) iso += `:${time[3]}`;
+  }
+  return iso;
+}
+
+function buildCaseMap(col, options) {
+  const variantsByKey = new Map();
+  for (const row of state.rows) {
+    let value = row.cells[col.index];
+    if (value === '') continue;
+    if (options.collapseSpaces) value = collapseWhitespace(value);
+    const key = value.toLowerCase();
+    if (!variantsByKey.has(key)) variantsByKey.set(key, new Map());
+    const variants = variantsByKey.get(key);
+    variants.set(value, (variants.get(value) || 0) + 1);
+  }
+
+  const caseMap = new Map();
+  for (const [key, variants] of variantsByKey) {
+    if (variants.size < 2) continue;
+    let best = null;
+    let bestCount = -1;
+    for (const [variant, count] of variants) {
+      if (count > bestCount) {
+        best = variant;
+        bestCount = count;
+      }
+    }
+    caseMap.set(key, best);
+  }
+  return caseMap;
+}
+
+function buildColumnCleanPlan(col, options) {
+  const plan = { col, caseMap: null, fillValue: null };
+
+  if (col.type === 'texto' && options.unifyCase) {
+    const caseMap = buildCaseMap(col, options);
+    if (caseMap.size > 0) plan.caseMap = caseMap;
+  }
+
+  if (options.emptyMode === 'fill') {
+    if (col.type === 'texto') {
+      plan.fillValue = EMPTY_TEXT_FILL;
+    } else if (col.type === 'numero' && col.stats.validCount > 0) {
+      const plain = formatPlainNumber(col.stats.median);
+      plan.fillValue = options.standardizeNumbers || col.numberLocale !== 'br'
+        ? plain
+        : plain.replace('.', ',');
+    }
+  }
+  return plan;
+}
+
+function createCleaningReport() {
+  return {
+    rowsBefore: state.rows.length,
+    rowsAfter: 0,
+    duplicatesExact: 0,
+    duplicatesRevealed: 0,
+    rowsRemovedForEmpty: 0,
+    spacesFixed: 0,
+    caseUnified: 0,
+    datesStandardized: 0,
+    numbersStandardized: 0,
+    emptiesFilled: 0,
+    emptiesRemaining: 0,
+    malformedKept: 0,
+    columns: { spaces: new Set(), cases: new Set(), dates: new Set(), numbers: new Set(), filled: new Set() }
+  };
+}
+
+function cleanCell(value, plan, options, report) {
+  if (value === '') return '';
+
+  const { col } = plan;
+  let out = value;
+
+  if (options.collapseSpaces && col.type !== 'identificador') {
+    const collapsed = collapseWhitespace(out);
+    if (collapsed !== out) {
+      out = collapsed;
+      report.spacesFixed += 1;
+      report.columns.spaces.add(col.name);
+    }
+  }
+
+  if (plan.caseMap) {
+    const canonical = plan.caseMap.get(out.toLowerCase());
+    if (canonical !== undefined && canonical !== out) {
+      out = canonical;
+      report.caseUnified += 1;
+      report.columns.cases.add(col.name);
+    }
+  }
+
+  if (col.type === 'data' && options.standardizeDates) {
+    const iso = toIsoDateTime(out, col.dateOrder);
+    if (iso !== null && iso !== out) {
+      out = iso;
+      report.datesStandardized += 1;
+      report.columns.dates.add(col.name);
+    }
+  }
+
+  if (col.type === 'numero' && options.standardizeNumbers) {
+    const parsed = parseNumberValue(out, col.numberLocale);
+    if (parsed !== null) {
+      const plain = formatPlainNumber(parsed.value);
+      if (plain !== out) {
+        out = plain;
+        report.numbersStandardized += 1;
+        report.columns.numbers.add(col.name);
+      }
+    }
+  }
+
+  return out;
+}
+
+function buildCleanedDataset(options) {
+  const report = createCleaningReport();
+  const plans = state.columns.map((col) => buildColumnCleanPlan(col, options));
+  const rows = [];
+  const seenKeys = new Set();
+
+  for (const row of state.rows) {
+    const cells = row.cells.map((value, i) => cleanCell(value, plans[i], options, report));
+
+    if (options.removeDuplicates) {
+      const key = cells.join('\x1F');
+      if (seenKeys.has(key)) {
+        if (row.isDuplicate) report.duplicatesExact += 1;
+        else report.duplicatesRevealed += 1;
+        continue;
+      }
+      seenKeys.add(key);
+    }
+
+    if (options.emptyMode === 'remove' && cells.some((c) => c === '')) {
+      report.rowsRemovedForEmpty += 1;
+      continue;
+    }
+
+    if (options.emptyMode === 'fill') {
+      for (let i = 0; i < cells.length; i += 1) {
+        if (cells[i] === '' && plans[i].fillValue !== null) {
+          cells[i] = plans[i].fillValue;
+          report.emptiesFilled += 1;
+          report.columns.filled.add(plans[i].col.name);
+        }
+      }
+    }
+
+    report.emptiesRemaining += cells.filter((c) => c === '').length;
+    if (row.isMalformed) report.malformedKept += 1;
+    rows.push(cells);
+  }
+
+  report.rowsAfter = rows.length;
+  return { headers: state.headers, rows, report };
+}
+
+function collectPendingItems() {
+  const invalidCells = state.columns.reduce((acc, col) => acc + col.invalidCount, 0);
+  const outliers = state.columns.reduce(
+    (acc, col) => acc + (col.type === 'numero' && col.stats.outliers ? col.stats.outliers.length : 0),
+    0
+  );
+  const dateOrder = state.dateOrderIssues.reduce((acc, issue) => acc + issue.count, 0);
+  return { invalidCells, outliers, dateOrder };
+}
+
+function describeCleaning(report, options) {
+  const items = [];
+  const names = (set) => Array.from(set).map((n) => `"${n}"`).join(', ');
+
+  items.push(`Linhas: ${integerFmt.format(report.rowsBefore)} → ${integerFmt.format(report.rowsAfter)}.`);
+
+  const dupTotal = report.duplicatesExact + report.duplicatesRevealed;
+  if (options.removeDuplicates && dupTotal > 0) {
+    const extra = report.duplicatesRevealed > 0
+      ? ` (${integerFmt.format(report.duplicatesRevealed)} só ficaram iguais depois da padronização)`
+      : '';
+    items.push(`${integerFmt.format(dupTotal)} linha(s) duplicada(s) removida(s)${extra}.`);
+  }
+  if (report.spacesFixed > 0) {
+    items.push(`${integerFmt.format(report.spacesFixed)} célula(s) com espaços extras corrigida(s) em ${names(report.columns.spaces)}.`);
+  }
+  if (report.caseUnified > 0) {
+    items.push(`${integerFmt.format(report.caseUnified)} célula(s) com maiúsculas/minúsculas unificadas em ${names(report.columns.cases)}.`);
+  }
+  if (report.datesStandardized > 0) {
+    items.push(`${integerFmt.format(report.datesStandardized)} data(s) padronizada(s) para AAAA-MM-DD em ${names(report.columns.dates)}.`);
+  }
+  if (report.numbersStandardized > 0) {
+    items.push(`${integerFmt.format(report.numbersStandardized)} número(s) padronizado(s) (ponto decimal, sem milhar) em ${names(report.columns.numbers)}.`);
+  }
+  if (options.emptyMode === 'remove' && report.rowsRemovedForEmpty > 0) {
+    items.push(`${integerFmt.format(report.rowsRemovedForEmpty)} linha(s) removida(s) por terem células vazias.`);
+  }
+  if (options.emptyMode === 'fill' && report.emptiesFilled > 0) {
+    items.push(`${integerFmt.format(report.emptiesFilled)} célula(s) vazia(s) preenchida(s) em ${names(report.columns.filled)} (números pela mediana, textos com "${EMPTY_TEXT_FILL}").`);
+  }
+  if (report.emptiesRemaining > 0) {
+    items.push(`${integerFmt.format(report.emptiesRemaining)} célula(s) continuam vazias na planilha pronta.`);
+  }
+  if (report.malformedKept > 0) {
+    items.push(`${integerFmt.format(report.malformedKept)} linha(s) com número de colunas diferente foram mantidas; confira o separador.`);
+  }
+  return items;
+}
+
+function describePending() {
+  const { invalidCells, outliers, dateOrder } = collectPendingItems();
+  const items = [];
+  if (invalidCells > 0) items.push(`${integerFmt.format(invalidCells)} valor(es) fora do padrão da coluna foram mantidos como estavam.`);
+  if (outliers > 0) items.push(`${integerFmt.format(outliers)} valor(es) atípico(s) (IQR) não foram alterados.`);
+  if (dateOrder > 0) items.push(`${integerFmt.format(dateOrder)} data(s) fora de ordem não foram alteradas.`);
+  return items;
+}
+
+function renderCleaningSummary(report, options) {
+  const list = dom['lista-resumo-limpeza'];
+  list.textContent = '';
+
+  const fragment = document.createDocumentFragment();
+  for (const text of describeCleaning(report, options)) {
+    const li = document.createElement('li');
+    li.textContent = text;
+    fragment.appendChild(li);
+  }
+  for (const text of describePending()) {
+    const li = document.createElement('li');
+    li.className = 'clean-summary__pending';
+    li.textContent = `Apenas sinalizado: ${text}`;
+    fragment.appendChild(li);
+  }
+  list.appendChild(fragment);
+  dom['resumo-limpeza'].hidden = false;
+}
+
+function downloadCleanedCsv() {
+  if (!state.rows.length || typeof Papa === 'undefined') return;
+
+  const options = { ...state.cleaning };
+  const cleaned = buildCleanedDataset(options);
+  const csvOutput = Papa.unparse(
+    { fields: cleaned.headers, data: cleaned.rows },
+    { delimiter: state.delimiter, newline: '\r\n' }
+  );
+
+  const blob = new Blob(['\uFEFF', csvOutput], { type: 'text/csv;charset=utf-8;' });
+  const downloadName = `${getBaseFileName()}-pronta.csv`;
+  triggerDownload(blob, downloadName);
+
+  state.lastCleaning = { report: cleaned.report, options, downloadName };
+  renderCleaningSummary(cleaned.report, options);
+  showToast(`Planilha pronta "${downloadName}" gerada com ${integerFmt.format(cleaned.report.rowsAfter)} linhas.`);
+}
+
+function startCleanedDownload() {
+  const button = dom['btn-baixar-limpa'];
+  const originalLabel = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Preparando planilha…';
+
+  setTimeout(() => {
+    try {
+      downloadCleanedCsv();
+    } catch (err) {
+      showToast('Não foi possível gerar a planilha pronta.');
+      console.error(err);
+    } finally {
+      button.disabled = false;
+      button.textContent = originalLabel;
+    }
+  }, 30);
+}
+
+function buildCleaningReportText() {
+  if (!state.lastCleaning) return '';
+
+  const { report, options, downloadName } = state.lastCleaning;
+  const lines = [
+    'RELATÓRIO DE LIMPEZA — Analisador de CSV',
+    '',
+    `Arquivo original: ${state.fileName}`,
+    `Planilha pronta: ${downloadName}`,
+    `Gerado em: ${new Date().toLocaleString('pt-BR')}`,
+    '',
+    'AJUSTES APLICADOS',
+    ...describeCleaning(report, options).map((t) => `- ${t}`),
+    '',
+    'APENAS SINALIZADO (NÃO ALTERADO)',
+    ...(describePending().length > 0 ? describePending().map((t) => `- ${t}`) : ['- Nada pendente.']),
+    '',
+    'O arquivo original não foi modificado.'
+  ];
+  return lines.join('\r\n');
+}
+
+function downloadCleaningReport() {
+  const text = buildCleaningReportText();
+  if (!text) return;
+
+  const blob = new Blob(['\uFEFF', text], { type: 'text/plain;charset=utf-8;' });
+  const downloadName = `${getBaseFileName()}-relatorio-limpeza.txt`;
+  triggerDownload(blob, downloadName);
+  showToast(`Relatório "${downloadName}" baixado.`);
 }
 
 /* ==========================================================================

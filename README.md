@@ -10,7 +10,6 @@ Aplicação web **100% client-side** em HTML5, CSS3 e JavaScript puro para inspe
 ## Principais Funcionalidades
 
 - **Upload flexível e colagem (`Ctrl+V`):** envie por clique, arrastar e soltar (limite de **25 MB**), ou cole dados copiados diretamente do Excel / Google Sheets com `Ctrl+V` (tratando a primeira linha como cabeçalho, sem interferir em campos de texto).
-- **Botão "Usar exemplo":** carrega `pedidos.csv` em um clique para demonstração imediata com valores brasileiros, vazios, outliers e duplicadas.
 - **Detecção automática com ajuste manual:**
   - Separadores: vírgula (`,`), ponto e vírgula (`;`), tabulação (`Tab`) e pipe (`|`).
   - Codificações: `UTF-8` e `Latin-1 (ISO-8859-1)`.
@@ -21,17 +20,17 @@ Aplicação web **100% client-side** em HTML5, CSS3 e JavaScript puro para inspe
   - *Texto:* valores únicos, mais frequente, tamanho médio/máximo e ranking Top 3.
   - *Data:* mais antiga, mais recente, intervalo em dias, datas únicas e mês pico.
   - *Identificador:* total de únicos, taxa de unicidade, IDs repetidos e primeira/última linha.
-- **Alertas de qualidade:** destaca células vazias, linhas duplicadas exatas, valores atípicos via **IQR** (com exemplos mais distantes dos limites primeiro e aviso sobre falsos alertas por grupos misturados), formatos misturados/inválidos e linhas com colunas a mais ou a menos.
+- **Qualidade, prontidão e planilha pronta:** exibe o diagnóstico automático (se a planilha já está pronta, pode ser preparada em 1 clique ou exige revisão manual), cards de alertas acionáveis (vazios, duplicadas, outliers IQR, formatos misturados, datas fora de ordem e colunas divergentes com atalhos diretos para a tabela) e gera uma **cópia ajustada** do CSV (o original nunca é alterado) com opções marcáveis: remover duplicadas, remover espaços extras, unificar maiúsculas/minúsculas, padronizar datas (`AAAA-MM-DD`) e números (ponto decimal, sem milhar) e tratar células vazias (manter, remover linhas ou preencher). Ao gerar, exibe o resumo das alterações com opção de baixar o **relatório (.txt)**.
 - **Gráficos interativos (Chart.js) com download PNG:** sugere gráficos automaticamente e permite alternar entre barras verticais, barras horizontais, linha, pizza, rosca, histograma e dispersão, escolher colunas e agregação, e baixar em **PNG** com fundo sólido e título.
 - **Prévia da tabela:** busca global instantânea, filtro rápido (todas, duplicadas, vazios, colunas divergentes), ordenação tipada por cabeçalho e paginação configurável (10, 25, 50 ou 100 registros).
-- **Exportação sem duplicadas:** baixa o CSV limpo mantendo o separador atual e com BOM UTF-8 para abertura correta de acentos no Excel.
+- **Exportação com BOM UTF-8:** o CSV gerado na seção de planilha pronta preserva o separador atual e inclui BOM UTF-8 para abertura correta de acentos no Excel.
 - **Tema claro e escuro:** alternância no cabeçalho com detecção da preferência do sistema, persistência em `localStorage` e adaptação automática das cores dos gráficos.
 
 ---
 
 ## Como Executar Localmente
 
-Para que o botão **Usar exemplo** (`pedidos.csv`) funcione sem restrições de CORS de arquivos abertos via `file://`, inicie um servidor HTTP estático na pasta do projeto:
+Inicie um servidor HTTP estático na pasta do projeto (abrir o `index.html` direto via `file://` também funciona, mas o servidor é o recomendado):
 
 ```bash
 # Clonar o repositório
@@ -66,10 +65,7 @@ O projeto está estruturado na raiz para publicação estática imediata:
 .
 ├── index.html          # Estrutura HTML5 semântica e acessível
 ├── style.css           # Design system responsivo (mobile-first) com tema claro e escuro
-├── script.js           # Engine de leitura, detecção, estatísticas, alertas, gráficos e tabela
-├── pedidos.csv         # Conjunto de dados de exemplo (formato brasileiro)
-├── scripts/
-│   └── publish.ps1     # Script auxiliar para conectar e publicar no GitHub
+├── script.js           # Engine de leitura, detecção, estatísticas, alertas, limpeza, gráficos e tabela
 ├── .gitignore          # Regras de arquivos ignorados no versionamento
 ├── LICENSE             # Licença MIT
 └── README.md           # Documentação do projeto
