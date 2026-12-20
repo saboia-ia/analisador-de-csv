@@ -24,9 +24,9 @@
     })();
   </script>
 
-  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
-  <script src="script.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" integrity="sha384-D/t0ZMqQW31H3az8ktEiNb39wyKnS82iFY52QPACM+IjKW3jDUhyIgh2PApRqJZs" crossorigin="anonymous" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous" defer></script>
+  <script type="module" src="js/main.js"></script>
 </head>
 <body>
   <a href="#conteudo-principal" class="skip-link">Pular para o conteúdo principal</a>
@@ -228,6 +228,14 @@
               <span class="meta-pill">Cálculo sobre linhas únicas • Identificadores ignorados</span>
             </div>
             <ul id="lista-insights" class="insights-list"></ul>
+          </article>
+
+          <article id="card-intervalos-datas" class="intervals-card" aria-labelledby="titulo-intervalos" hidden>
+            <div class="insights-card__head">
+              <h3 id="titulo-intervalos" class="insights-card__title">Tempo entre datas</h3>
+              <span class="meta-pill">Média, mediana e extremos em dias (linhas únicas)</span>
+            </div>
+            <div id="grid-intervalos-datas" class="intervals-grid"></div>
           </article>
         </section>
 

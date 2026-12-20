@@ -799,6 +799,66 @@ code {
   line-height: 1.5;
 }
 
+.intervals-card {
+  margin-top: 16px;
+  padding: 18px 20px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.intervals-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.interval-item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.interval-item__title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--accent);
+  word-break: break-word;
+}
+
+.interval-item__metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.interval-item__metrics dt {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.interval-item__metrics dd {
+  margin: 2px 0 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.interval-item__foot {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
 /* ==========================================================================
    Alertas de Qualidade
    ========================================================================== */
@@ -1099,6 +1159,30 @@ code {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px 10px;
   font-size: 0.8125rem;
+}
+
+.freq-row--btn {
+  width: 100%;
+  padding: 6px 8px;
+  margin: 0 -8px;
+  width: calc(100% + 16px);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--transition), border-color var(--transition);
+}
+
+.freq-row--btn:hover {
+  background: var(--bg-canvas);
+  border-color: var(--border);
+}
+
+.freq-row--btn:hover .freq-row__label {
+  color: var(--accent);
 }
 
 .freq-row__label {
@@ -1539,6 +1623,10 @@ code {
 }
 
 @media (min-width: 900px) {
+  .intervals-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .chart-top-bar {
     flex-direction: row;
     align-items: flex-start;

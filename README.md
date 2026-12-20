@@ -14,10 +14,10 @@ Aplicação web **100% client-side** em HTML5, CSS3 e JavaScript puro para inspe
   - Separadores: vírgula (`,`), ponto e vírgula (`;`), tabulação (`Tab`) e pipe (`|`).
   - Codificações: `UTF-8` e `Latin-1 (ISO-8859-1)`.
 - **Inferência de tipos (padrão BR e internacional):** detecta automaticamente **Número**, **Texto**, **Data** e **Identificador** sem depender de nomes, quantidade ou ordem das colunas, permitindo alteração manual por coluna.
-- **Resumo geral (KPIs) e resumo automático por regras:** total de linhas, colunas, células vazias e duplicadas, acompanhado de 3 a 4 frases geradas por regras determinísticas (sem IA e sem API) destacando maiores valores, categoria mais frequente, células vazias e linhas duplicadas (ignorando identificadores e desconsiderando duplicadas nos cálculos).
+- **Resumo geral (KPIs), insights e tempo entre datas:** total de linhas, colunas, células vazias e duplicadas, resumo com 3 a 4 frases geradas por regras (sem IA e sem API) e cálculo automático de **tempo entre datas** (média, mediana, mínimo e máximo em dias) quando há duas ou mais colunas de data cronológicas.
 - **Estatísticas específicas por tipo de coluna:**
   - *Número:* mínimo, máximo, média, mediana, soma, desvio padrão, Q1/Q3 e outliers (IQR).
-  - *Texto:* valores únicos, mais frequente, tamanho médio/máximo e ranking Top 3.
+  - *Texto:* valores únicos, mais frequente, tamanho médio/máximo e ranking Top 3 **clicável para filtrar a tabela**.
   - *Data:* mais antiga, mais recente, intervalo em dias, datas únicas e mês pico.
   - *Identificador:* total de únicos, taxa de unicidade, IDs repetidos e primeira/última linha.
 - **Qualidade, prontidão e planilha pronta:** exibe o diagnóstico automático (se a planilha já está pronta, pode ser preparada em 1 clique ou exige revisão manual), cards de alertas acionáveis (vazios, duplicadas, outliers IQR, formatos misturados, datas fora de ordem e colunas divergentes com atalhos diretos para a tabela) e gera uma **cópia ajustada** do CSV (o original nunca é alterado) com opções marcáveis: remover duplicadas, remover espaços extras, unificar maiúsculas/minúsculas, padronizar datas (`AAAA-MM-DD`) e números (ponto decimal, sem milhar) e tratar células vazias (manter, remover linhas ou preencher). Ao gerar, exibe o resumo das alterações com opção de baixar o **relatório (.txt)**.
@@ -30,7 +30,7 @@ Aplicação web **100% client-side** em HTML5, CSS3 e JavaScript puro para inspe
 
 ## Como Executar Localmente
 
-Inicie um servidor HTTP estático na pasta do projeto (abrir o `index.html` direto via `file://` também funciona, mas o servidor é o recomendado):
+Inicie um servidor HTTP estático na pasta do projeto (necessário para carregar os módulos JavaScript ES):
 
 ```bash
 # Clonar o repositório
@@ -63,9 +63,18 @@ O projeto está estruturado na raiz para publicação estática imediata:
 
 ```text
 .
-├── index.html          # Estrutura HTML5 semântica e acessível
+├── index.html          # Estrutura HTML5 semântica e acessível (com SRI nos CDNs)
 ├── style.css           # Design system responsivo (mobile-first) com tema claro e escuro
-├── script.js           # Engine de leitura, detecção, estatísticas, alertas, limpeza, gráficos e tabela
+├── js/
+│   ├── main.js         # Bootstrap, eventos, upload, colagem Ctrl+V e reprocessamento
+│   ├── state.js        # Constantes, estado global, cache DOM e utilitários
+│   ├── parser.js       # Detecção de encoding/separador e parsers BR/internacional
+│   ├── analyzer.js     # Estatísticas, alertas, tempo entre datas, insights e prontidão
+│   ├── cleaner.js      # Motor de limpeza da planilha pronta e relatório .txt
+│   ├── charts.js       # Sugestões, renderização Chart.js e exportação PNG
+│   ├── table.js        # Tabela paginada com cache de busca/filtro/ordenação
+│   ├── render.js       # Renderização dos KPIs, alertas, intervalos e cards de coluna
+│   └── theme.js        # Tema claro/escuro e cores dinâmicas dos gráficos
 ├── .gitignore          # Regras de arquivos ignorados no versionamento
 ├── LICENSE             # Licença MIT
 └── README.md           # Documentação do projeto
